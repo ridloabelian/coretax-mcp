@@ -104,7 +104,9 @@ export async function startHttpServer(options: HttpServerOptions = {}): Promise<
 
   return new Promise((resolve, reject) => {
     const srv = app.listen(port, host, () => {
-      console.error(`[coretax-mcp] Streamable HTTP server listening on http://${host}:${port}/mcp`);
+      const addr = srv.address();
+      const boundPort = addr && typeof addr !== 'string' ? addr.port : port;
+      console.error(`[coretax-mcp] Streamable HTTP server listening on http://${host}:${boundPort}/mcp`);
       resolve(srv);
     });
     srv.on('error', reject);

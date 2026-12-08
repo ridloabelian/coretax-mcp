@@ -139,4 +139,39 @@ describe('e-Faktur Keluaran (TaxInvoiceBulk)', () => {
     const usDateCsv = fakturCsv.replace('08/04/2026', '4/8/2026');
     expect(() => parseFakturCsvToBatch(usDateCsv, detailCsv)).toThrow(/format US/);
   });
+
+  it('emits empty <BuyerDocumentNumber/> when buyerIdType is TIN and buyerDocumentNumber is "-"', () => {
+    const xml = buildTaxInvoiceXml({
+      sellerTin: '0123456789012345',
+      invoices: [
+        {
+          date: '2026-04-10',
+          transactionCode: '04',
+          sellerIdTku: '0123456789012345000000',
+          buyerTin: '0987654321098765',
+          buyerIdType: 'TIN',
+          buyerCountry: 'IDN',
+          buyerDocumentNumber: '-',
+          buyerName: 'PT Pembeli',
+          buyerAddress: 'Bandung',
+          buyerIdTku: '0987654321098765000000',
+          items: [
+            {
+              kind: 'B',
+              name: 'Jasa Sewa Cloud',
+              unit: 'UM.0024',
+              price: 12_000_000,
+              quantity: 1,
+              taxBase: 12_000_000,
+              otherTaxBase: 11_000_000,
+              vatRate: 12,
+              vat: 1_320_000,
+            },
+          ],
+        },
+      ],
+    });
+    expect(xml).toContain('<BuyerDocumentNumber/>');
+    expect(xml).not.toContain('<BuyerDocumentNumber>-</BuyerDocumentNumber>');
+  });
 });

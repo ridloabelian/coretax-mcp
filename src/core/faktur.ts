@@ -75,15 +75,7 @@ export function calculatePpnItem(input: CalculatePpnInput): CalculatePpnOutput {
   const discRes = tryParseDecimalToCents(input.totalDiscount ?? 0);
   if (!discRes.ok) throw new Error(`totalDiscount: ${discRes.message}`);
 
-  // price (cents) * qty (cents / 100) => gross (cents)
-  const grossCents = roundRatioToWholeRupiahCents(
-    (priceRes.cents * qtyRes.cents) / 100n,
-    1n,
-    1n,
-  );
-  // Actually keep exact cent multiplication: (priceCents * qtyCents + 50n) / 100n
   const exactGrossCents = (priceRes.cents * qtyRes.cents + 50n) / 100n;
-  void grossCents;
   if (discRes.cents > exactGrossCents) {
     throw new Error('totalDiscount tidak boleh melebihi price * quantity.');
   }
@@ -622,7 +614,9 @@ export function buildTaxInvoiceXml(batch: TaxInvoiceBatch): string {
     lines.push(xmlTag('BuyerTin', inv.buyerTin.trim(), '\t\t\t'));
     lines.push(xmlTag('BuyerDocument', inv.buyerIdType, '\t\t\t'));
     lines.push(xmlTag('BuyerCountry', inv.buyerCountry.trim(), '\t\t\t'));
-    lines.push(xmlTag('BuyerDocumentNumber', inv.buyerDocumentNumber?.trim() ?? '', '\t\t\t'));
+    const rawBuyerDocNum = inv.buyerDocumentNumber?.trim() ?? '';
+    const buyerDocNum = inv.buyerIdType === 'TIN' && rawBuyerDocNum === '-' ? '' : rawBuyerDocNum;
+    lines.push(xmlTag('BuyerDocumentNumber', buyerDocNum, '\t\t\t'));
     lines.push(xmlTag('BuyerName', inv.buyerName?.trim() ?? '', '\t\t\t'));
     lines.push(xmlTag('BuyerAdress', inv.buyerAddress?.trim() ?? '', '\t\t\t'));
     lines.push(xmlTag('BuyerEmail', inv.buyerEmail?.trim() ?? '', '\t\t\t'));
