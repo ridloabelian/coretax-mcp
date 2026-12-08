@@ -108,26 +108,45 @@ export function calculatePph21TerMonthly(input: Pph21TerMonthlyInput): Pph21TerM
     };
   }
 
-  // Gross-up fixed-point search so net after TER tax >= targetGross
-  let grossUp = targetGross;
-  let bps = lookupTerRateBps(ptkp.terCategory, grossUp);
-  for (let i = 0; i < 60; i += 1) {
-    const nextBps = lookupTerRateBps(ptkp.terCategory, grossUp);
-    const tax = Number((BigInt(grossUp) * BigInt(nextBps)) / 10000n);
-    const nextGross = targetGross + tax;
-    bps = nextBps;
-    if (nextGross === grossUp) break;
-    grossUp = nextGross;
-  }
-  // Fine-tune exact integer threshold if fixed point oscillates at bracket border
-  let tax = Number((BigInt(grossUp) * BigInt(bps)) / 10000n);
-  if (grossUp - tax < targetGross) {
-    while (grossUp - Number((BigInt(grossUp) * BigInt(lookupTerRateBps(ptkp.terCategory, grossUp))) / 10000n) < targetGross) {
-      grossUp += 1;
+  // Exact closed-form bracket evaluation so net after TER tax >= targetGross
+  const targetBig = BigInt(targetGross);
+  const brackets = TER_TABLES[ptkp.terCategory];
+  let bestGross: bigint | null = null;
+  let bestBps = 0;
+  let bestTax = 0n;
+
+  for (const br of brackets) {
+    const rateBig = BigInt(br.rateBps);
+    const denom = 10000n - rateBig;
+    const minGrossBig = BigInt(br.minGross);
+    let g = (targetBig * 10000n + denom - 1n) / denom;
+    if (g < minGrossBig) {
+      g = minGrossBig;
     }
-    bps = lookupTerRateBps(ptkp.terCategory, grossUp);
-    tax = Number((BigInt(grossUp) * BigInt(bps)) / 10000n);
+    while (
+      g - 1n >= minGrossBig &&
+      (g - 1n) - ((g - 1n) * rateBig) / 10000n >= targetBig
+    ) {
+      g -= 1n;
+    }
+    if (br.maxGross !== null && g > BigInt(br.maxGross)) {
+      continue;
+    }
+    const tax = (g * rateBig) / 10000n;
+    const net = g - tax;
+    if (net >= targetBig && (bestGross === null || g < bestGross)) {
+      bestGross = g;
+      bestBps = br.rateBps;
+      bestTax = tax;
+    }
   }
+
+  if (bestGross === null) {
+    throw new Error('Gagal menghitung gross-up TER bulanan pada seluruh lapis tarif.');
+  }
+
+  const grossUp = Number(bestGross);
+  const tax = Number(bestTax);
 
   return {
     scheme: 'ter_monthly',
@@ -136,8 +155,8 @@ export function calculatePph21TerMonthly(input: Pph21TerMonthlyInput): Pph21TerM
     baseGross: base,
     thrOrBonus: thr,
     totalGross: grossUp,
-    rateBps: bps,
-    ratePercent: bps / 100,
+    rateBps: bestBps,
+    ratePercent: bestBps / 100,
     pph21: tax,
     takeHomePay: grossUp - tax,
     grossUpApplied: true,
@@ -720,6 +739,13 @@ export function validateBp21(batch: Bp21Batch): ValidationIssue[] {
     const objCode = (slip.taxObjectCode ?? '').trim();
     if (!TAX_OBJECT_CODE_RE.test(objCode)) {
       issues.push({ path: `${p}.taxObjectCode`, code: 'INVALID_TAX_OBJECT_CODE', severity: 'error', message: 'Kode Objek Pajak harus NN-NNN-NN (contoh: 21-100-07).' });
+    } else if (!TAX_OBJECT_CODE_SET.has(objCode)) {
+      issues.push({
+        path: `${p}.taxObjectCode`,
+        code: 'UNKNOWN_TAX_OBJECT_CODE',
+        severity: 'warning',
+        message: `Kode Objek Pajak "${objCode}" tidak ada di katalog bawaan.`,
+      });
     }
 
     const grossRes = tryParseDecimalToCents(slip.gross);
@@ -753,6 +779,18 @@ export function validateBp21(batch: Bp21Batch): ValidationIssue[] {
     }
     if (!isValidIsoDate(slip.withholdingDate ?? '')) {
       issues.push({ path: `${p}.withholdingDate`, code: 'INVALID_WITHHOLDING_DATE', severity: 'error', message: 'WithholdingDate harus YYYY-MM-DD.' });
+    } else if (Number.isInteger(slip.taxPeriodMonth) && Number.isInteger(slip.taxPeriodYear)) {
+      const whDate = slip.withholdingDate.trim();
+      const whYm = Number(whDate.slice(0, 4)) * 12 + Number(whDate.slice(5, 7));
+      const pYm = slip.taxPeriodYear * 12 + slip.taxPeriodMonth;
+      if (whYm < pYm) {
+        issues.push({
+          path: `${p}.withholdingDate`,
+          code: 'WITHHOLDING_BEFORE_PERIOD',
+          severity: 'error',
+          message: 'WithholdingDate tidak boleh sebelum masa pajak.',
+        });
+      }
     }
   });
 
@@ -803,7 +841,7 @@ export function buildBp21Xml(batch: Bp21Batch): Bp21BuildOutput {
 
     totalGrossCents += grossCents;
     const dppCents = roundRatioToWholeRupiahCents(grossCents, deemedCents, 10000n);
-    totalTaxCents += (dppCents * rateCents) / 10000n;
+    totalTaxCents += ((dppCents * rateCents) / 10000n / 100n) * 100n;
 
     lines.push('\t\t<Bp21>');
     lines.push(xmlTag('TaxPeriodMonth', String(slip.taxPeriodMonth), '\t\t\t'));

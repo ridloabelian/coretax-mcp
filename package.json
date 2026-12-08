@@ -1,6 +1,6 @@
 {
   "name": "coretax-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Offline deterministic MCP server, CLI, and TypeScript library for Indonesian General PKP Coretax DJP workflows",
   "type": "module",
   "license": "MIT",
@@ -47,7 +47,7 @@
   ],
   "scripts": {
     "build": "tsup",
-    "prepare": "tsup",
+    "prepare": "tsup --silent",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test && npm run build",
@@ -63,6 +63,6 @@
     "@types/node": "^22.15.2",
     "tsup": "^9.0.0",
     "typescript": "^5.8.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }

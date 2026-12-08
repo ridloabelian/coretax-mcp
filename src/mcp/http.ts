@@ -55,7 +55,9 @@ export function createHttpApp(options: HttpServerOptions = {}) {
       }
     }
 
-    const server = createCoretaxMcpServer();
+    const server = createCoretaxMcpServer({
+      allowFilesystemPaths: process.env['CORETAX_HTTP_ALLOW_FS'] === '1',
+    });
     try {
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: undefined,

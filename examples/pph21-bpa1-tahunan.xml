@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<A1Bulk xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<TIN>0123456789012345</TIN>
+	<ListOfA1>
+		<A1>
+			<WorkForSecondEmployer>No</WorkForSecondEmployer>
+			<TaxPeriodMonthStart>1</TaxPeriodMonthStart>
+			<TaxPeriodMonthEnd>12</TaxPeriodMonthEnd>
+			<TaxPeriodYear>2026</TaxPeriodYear>
+			<CounterpartOpt>Resident</CounterpartOpt>
+			<CounterpartPassport xsi:nil="true"/>
+			<CounterpartTin>3273010101900001</CounterpartTin>
+			<TaxExemptOpt>TK/0</TaxExemptOpt>
+			<StatusOfWithholding>FullYear</StatusOfWithholding>
+			<CounterpartPosition>Staff Engineering</CounterpartPosition>
+			<TaxObjectCode>21-100-01</TaxObjectCode>
+			<NumberOfMonths>0</NumberOfMonths>
+			<SalaryPensionJhtTht>120000000</SalaryPensionJhtTht>
+			<GrossUpOpt>No</GrossUpOpt>
+			<IncomeTaxBenefit>0</IncomeTaxBenefit>
+			<OtherBenefit>0</OtherBenefit>
+			<Honorarium>0</Honorarium>
+			<InsurancePaidByEmployer>0</InsurancePaidByEmployer>
+			<Natura>0</Natura>
+			<TantiemBonusThr>0</TantiemBonusThr>
+			<PensionContributionJhtThtFee>0</PensionContributionJhtThtFee>
+			<Zakat>0</Zakat>
+			<PrevWhTaxSlip xsi:nil="true"/>
+			<TaxCertificate>N/A</TaxCertificate>
+			<Article21IncomeTax>2200000</Article21IncomeTax>
+			<IDPlaceOfBusinessActivity>0123456789012345000000</IDPlaceOfBusinessActivity>
+			<WithholdingDate>2026-12-31</WithholdingDate>
+		</A1>
+	</ListOfA1>
+</A1Bulk>

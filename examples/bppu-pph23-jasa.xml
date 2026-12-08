@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<BpuBulk xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<TIN>0123456789012345</TIN>
+	<ListOfBpu>
+		<Bpu>
+			<TaxPeriodMonth>4</TaxPeriodMonth>
+			<TaxPeriodYear>2026</TaxPeriodYear>
+			<CounterpartTin>0987654321098765</CounterpartTin>
+			<IDPlaceOfBusinessActivityOfIncomeRecipient>0987654321098765000000</IDPlaceOfBusinessActivityOfIncomeRecipient>
+			<TaxCertificate>N/A</TaxCertificate>
+			<TaxObjectCode>24-104-24</TaxObjectCode>
+			<TaxBase>25000000</TaxBase>
+			<Rate>2</Rate>
+			<Document>CommercialInvoice</Document>
+			<DocumentNumber>INV/2026/04/023</DocumentNumber>
+			<DocumentDate>2026-04-10</DocumentDate>
+			<IDPlaceOfBusinessActivity>0123456789012345000000</IDPlaceOfBusinessActivity>
+			<GovTreasurerOpt>N/A</GovTreasurerOpt>
+			<SP2DNumber xsi:nil="true"/>
+			<WithholdingDate>2026-04-15</WithholdingDate>
+		</Bpu>
+	</ListOfBpu>
+</BpuBulk>

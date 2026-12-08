@@ -92,6 +92,12 @@ export interface ReturDocument {
   returnOtherTaxBase?: DecimalInput;
   returnVat?: DecimalInput;
   returnStlg?: DecimalInput;
+  footer?: {
+    returnTaxBaseTotal?: DecimalInput;
+    returnOtherTaxBaseTotal?: DecimalInput;
+    returnVatTotal?: DecimalInput;
+    returnStlgTotal?: DecimalInput;
+  };
   rows: ReturItemRow[];
 }
 
@@ -168,9 +174,77 @@ export interface Bp21Batch {
   slips: Bp21Entry[];
 }
 
+export interface Bpa1Entry {
+  workForSecondEmployer?: 'Yes' | 'No';
+  taxPeriodMonthStart: number;
+  taxPeriodMonthEnd: number;
+  taxPeriodYear: number;
+  counterpartOpt?: 'Resident' | 'Foreign';
+  counterpartPassport?: string | null;
+  counterpartTin: string;
+  ptkpStatus: string;
+  statusOfWithholding?: 'FullYear' | 'PartialYear' | 'Annualized';
+  position: string;
+  taxObjectCode?: string;
+  numberOfMonths?: number;
+  salaryPensionJhtTht: DecimalInput;
+  grossUpOpt?: 'Yes' | 'No';
+  incomeTaxBenefit?: DecimalInput;
+  otherBenefit?: DecimalInput;
+  honorarium?: DecimalInput;
+  insurancePaidByEmployer?: DecimalInput;
+  natura?: DecimalInput;
+  tantiemBonusThr?: DecimalInput;
+  pensionContributionJhtThtFee?: DecimalInput;
+  zakat?: DecimalInput;
+  prevWhTaxSlip?: string | null;
+  taxCertificate?: string;
+  article21IncomeTax: DecimalInput;
+  idTku: string;
+  withholdingDate: string;
+}
+
+export interface Bpa1Batch {
+  tin: string;
+  slips: Bpa1Entry[];
+}
+
+export interface BpnrEntry {
+  taxPeriodMonth: number;
+  taxPeriodYear: number;
+  counterpartTin: string;
+  counterpartReceiptNumber?: string | null;
+  counterpartName: string;
+  counterpartCountry: string;
+  counterpartAddress: string;
+  counterpartDob?: string | null;
+  counterpartBirthCity?: string | null;
+  counterpartPassport?: string | null;
+  counterpartKitas?: string | null;
+  taxCertificate?: 'N/A' | 'COD' | 'DTP' | 'ETC';
+  taxObjectCode: string;
+  grossIncome: DecimalInput;
+  deemed?: DecimalInput;
+  rate: DecimalInput;
+  document: string;
+  documentNumber: string;
+  documentDate: string;
+  govTreasurerOpt?: 'N/A' | 'Imprest' | 'Direct';
+  sp2dNumber?: string | null;
+  withholdingDate: string;
+  withholderIdTku: string;
+}
+
+export interface BpnrBatch {
+  tin: string;
+  slips: BpnrEntry[];
+}
+
 export type CoretaxDocumentType =
   | 'TaxInvoiceBulk'
   | 'InputTaxInvoiceReturn'
   | 'BpuBulk'
+  | 'BpnrBulk'
   | 'MmPayrollBulk'
-  | 'Bp21Bulk';
+  | 'Bp21Bulk'
+  | 'A1Bulk';

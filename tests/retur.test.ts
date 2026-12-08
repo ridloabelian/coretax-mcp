@@ -37,7 +37,54 @@ describe('Retur Faktur Pajak Masukan (InputTaxInvoiceReturn)', () => {
     const parsed = parseReturXml(xml);
     expect(parsed.buyerTin).toBe('0123456789012345');
     expect(parsed.returns[0]?.invoiceNumber).toBe('04002600000000001');
+    expect(parsed.returns[0]?.footer).toEqual({
+      returnTaxBaseTotal: '6000000',
+      returnOtherTaxBaseTotal: '5500000',
+      returnVatTotal: '660000',
+      returnStlgTotal: '0',
+    });
     expect(validateReturBatch(parsed).valid).toBe(true);
+  });
+
+  it('rejects corrupt <FooterRow> totals parsed from XML with FOOTER_ROW_PARITY', () => {
+    const xml = buildReturXml({
+      buyerTin: '0123456789012345',
+      returns: [
+        {
+          invoiceNumber: '04002600000000001',
+          sellerTin: '0987654321098765',
+          returnDate: '2026-05-14',
+          rows: [
+            {
+              type: 'A',
+              name: 'Komponen Elektronik',
+              code: '000000',
+              quantity: 10,
+              unit: 'UM.0018',
+              unitPrice: 1_200_000,
+              returnQuantity: 5,
+              useOtherTaxBase: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    const corruptXml = xml.replace('<ReturnVATTotal>660000</ReturnVATTotal>', '<ReturnVATTotal>999999</ReturnVATTotal>');
+    const parsed = parseReturXml(corruptXml);
+    expect(parsed.returns[0]?.footer?.returnVatTotal).toBe('999999');
+
+    const res = validateReturBatch(parsed);
+    expect(res.valid).toBe(false);
+    expect(res.errors.some((e) => e.code === 'FOOTER_ROW_PARITY' && e.path === 'returns[0].footer.returnVatTotal')).toBe(
+      true,
+    );
+
+    const withinToleranceXml = xml.replace(
+      '<ReturnVATTotal>660000</ReturnVATTotal>',
+      '<ReturnVATTotal>660000.5</ReturnVATTotal>',
+    );
+    expect(validateReturBatch(parseReturXml(withinToleranceXml)).valid).toBe(true);
   });
 
   it('rejects non-17-digit invoice number and return quantity exceeding original', () => {

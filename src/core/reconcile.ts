@@ -1,6 +1,6 @@
 import { parseTaxInvoiceXml } from './faktur.js';
 import { parseReturXml } from './retur.js';
-import type { DecimalInput } from './types.js';
+import type { DecimalInput, ReturDocument } from './types.js';
 import { centsToXmlString, parseDecimalToCents } from './xml-utils.js';
 
 export interface ManualVatEntry {
@@ -52,11 +52,24 @@ export interface SptPpnReconciliationResult {
   warnings: string[];
 }
 
+const NON_CREDITABLE_INPUT_TRX_CODES = new Set(['05', '07', '08']);
+
 function classifyTrxBucket(trxCode: string): TrxBucketSummary['bucket'] {
   if (trxCode === '02' || trxCode === '03') return 'collector';
   if (trxCode === '07') return 'not_collected';
   if (trxCode === '08') return 'exempt';
   return 'self_collected';
+}
+
+function extractReturVatCents(ret: ReturDocument, label: string): bigint {
+  if (ret.returnVat !== undefined && ret.returnVat !== '') {
+    return parseDecimalToCents(ret.returnVat, `${label}.returnVat`);
+  }
+  let total = 0n;
+  for (const r of ret.rows) {
+    total += parseDecimalToCents(r.returnVat ?? 0, `${label}.row.returnVat`);
+  }
+  return total;
 }
 
 export function reconcileSptMasaPpn(input: ReconcileSptPpnInput): SptPpnReconciliationResult {
@@ -130,12 +143,15 @@ export function reconcileSptMasaPpn(input: ReconcileSptPpnInput): SptPpnReconcil
   for (const xml of input.outputReturnsXml ?? []) {
     const batch = parseReturXml(xml);
     for (const ret of batch.returns) {
-      if (ret.returnVat !== undefined && ret.returnVat !== '') {
-        outReturnsVat += parseDecimalToCents(ret.returnVat, 'outputReturn.returnVat');
+      const retVat = extractReturVatCents(ret, 'outputReturn');
+      const trxCode = ret.invoiceNumber.trim().slice(0, 2);
+      const bucket = classifyTrxBucket(trxCode);
+      if (bucket === 'self_collected') {
+        outReturnsVat += retVat;
       } else {
-        for (const r of ret.rows) {
-          outReturnsVat += parseDecimalToCents(r.returnVat ?? 0, 'outputReturn.row.returnVat');
-        }
+        warnings.push(
+          `Retur faktur keluaran ${ret.invoiceNumber.trim() || '(tanpa nomor)'} (kode transaksi ${trxCode || '?'}: ${bucket}) dikecualikan dan tidak mengurangi PPN keluaran dipungut sendiri.`,
+        );
       }
     }
   }
@@ -145,9 +161,10 @@ export function reconcileSptMasaPpn(input: ReconcileSptPpnInput): SptPpnReconcil
   for (const xml of input.inputInvoicesXml ?? []) {
     const batch = parseTaxInvoiceXml(xml);
     for (const inv of batch.invoices) {
+      const nonCreditable = NON_CREDITABLE_INPUT_TRX_CODES.has(inv.transactionCode.trim());
       for (const item of inv.items) {
         const vat = parseDecimalToCents(item.vat, 'input.vat');
-        if (inv.transactionCode === '07' || inv.transactionCode === '08') {
+        if (nonCreditable) {
           vatInNonCreditable += vat;
         } else {
           vatInCreditable += vat;
@@ -158,7 +175,11 @@ export function reconcileSptMasaPpn(input: ReconcileSptPpnInput): SptPpnReconcil
 
   for (const entry of input.manualInputEntries ?? []) {
     const vat = parseDecimalToCents(entry.vat, 'manualInput.vat');
-    if (entry.creditable === false) {
+    const trxCode = (entry.trxCode ?? '').trim();
+    const nonCreditable =
+      entry.creditable === false ||
+      (entry.creditable === undefined && NON_CREDITABLE_INPUT_TRX_CODES.has(trxCode));
+    if (nonCreditable) {
       vatInNonCreditable += vat;
     } else {
       vatInCreditable += vat;
@@ -169,12 +190,12 @@ export function reconcileSptMasaPpn(input: ReconcileSptPpnInput): SptPpnReconcil
   for (const xml of input.inputReturnsXml ?? []) {
     const batch = parseReturXml(xml);
     for (const ret of batch.returns) {
-      if (ret.returnVat !== undefined && ret.returnVat !== '') {
-        inReturnsVat += parseDecimalToCents(ret.returnVat, 'inputReturn.returnVat');
+      const retVat = extractReturVatCents(ret, 'inputReturn');
+      const trxCode = ret.invoiceNumber.trim().slice(0, 2);
+      if (NON_CREDITABLE_INPUT_TRX_CODES.has(trxCode)) {
+        vatInNonCreditable = vatInNonCreditable > retVat ? vatInNonCreditable - retVat : 0n;
       } else {
-        for (const r of ret.rows) {
-          inReturnsVat += parseDecimalToCents(r.returnVat ?? 0, 'inputReturn.row.returnVat');
-        }
+        inReturnsVat += retVat;
       }
     }
   }

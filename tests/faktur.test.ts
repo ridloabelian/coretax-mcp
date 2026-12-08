@@ -140,6 +140,30 @@ describe('e-Faktur Keluaran (TaxInvoiceBulk)', () => {
     expect(() => parseFakturCsvToBatch(usDateCsv, detailCsv)).toThrow(/format US/);
   });
 
+  it('parses 18-column Excel-padded NPWP Penjual CSV with blank spacer rows and END sentinel rows', () => {
+    const fakturCsv = [
+      'NPWP Penjual,0123456789012345,,,,,,,,,,,,,,,,',
+      ',,,,,,,,,,,,,,,,,',
+      'Baris,Tanggal Faktur,Jenis Faktur,Kode Transaksi,Keterangan Tambahan,Dokumen Pendukung,Period Dok Pendukung,Referensi,Cap Fasilitas,ID TKU Penjual,NPWP/NIK Pembeli,Jenis ID Pembeli,Negara Pembeli,Nomor Dokumen Pembeli,Nama Pembeli,Alamat Pembeli,Email Pembeli,ID TKU Pembeli',
+      '1,08/04/2026,Normal,04,,,,,,0123456789012345000000,0987654321098765,TIN,IDN,,PT Maju,Jakarta,finance@maju.id,0987654321098765000000',
+      'END,,,,,,,,,,,,,,,,,',
+    ].join('\n');
+    const detailCsv = [
+      ',,,,,,,,,,,,,',
+      'Baris,Barang/Jasa,Kode Barang Jasa,Nama Barang/Jasa,Nama Satuan Ukur,Harga Satuan,Jumlah Barang Jasa,Total Diskon,DPP,DPP Nilai Lain,Tarif PPN,PPN,Tarif PPnBM,PPnBM',
+      '1,B,000000,Jasa Audit,UM.0030,12000000,1,0,12000000,11000000,12,1320000,0,0',
+      ',end,,,,,,,,,,,,',
+    ].join('\n');
+
+    const batch = parseFakturCsvToBatch(fakturCsv, detailCsv);
+    expect(batch.sellerTin).toBe('0123456789012345');
+    expect(batch.invoices).toHaveLength(1);
+    expect(batch.invoices[0]?.date).toBe('2026-04-08');
+    expect(batch.invoices[0]?.items).toHaveLength(1);
+    expect(validateTaxInvoiceBatch(batch).valid).toBe(true);
+    expect(buildTaxInvoiceXml(batch)).toContain('<TIN>0123456789012345</TIN>');
+  });
+
   it('emits empty <BuyerDocumentNumber/> when buyerIdType is TIN and buyerDocumentNumber is "-"', () => {
     const xml = buildTaxInvoiceXml({
       sellerTin: '0123456789012345',

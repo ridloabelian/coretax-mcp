@@ -1,0 +1,5 @@
+NPWP Penjual,0123456789012345,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,
+Baris,Tanggal Faktur,Jenis Faktur,Kode Transaksi,Keterangan Tambahan,Dokumen Pendukung,Period Dok Pendukung,Referensi,Cap Fasilitas,ID TKU Penjual,NPWP/NIK Pembeli,Jenis ID Pembeli,Negara Pembeli,Nomor Dokumen Pembeli,Nama Pembeli,Alamat Pembeli,Email Pembeli,ID TKU Pembeli
+1,15/04/2026,Normal,04,,,,INV/2026/04/001,,0123456789012345000000,0987654321098765,TIN,IDN,,PT Nusantara Digital Solusi,Jl. Jenderal Sudirman Kav. 10 - Jakarta Pusat,finance@nusantaradigital.example,0987654321098765000000
+END,,,,,,,,,,,,,,,,,

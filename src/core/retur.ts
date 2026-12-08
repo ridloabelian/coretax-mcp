@@ -7,6 +7,7 @@ import {
 } from './identifiers.js';
 import {
   CoretaxValidationError,
+  type DecimalInput,
   type ReturBatch,
   type ReturDocument,
   type ReturItemRow,
@@ -266,25 +267,57 @@ export function validateRetur(batch: ReturBatch): ValidationIssue[] {
     const sumVat = computed.reduce((s, r) => s + r.returnVatCents, 0n);
     const sumStlg = computed.reduce((s, r) => s + r.returnStlgCents, 0n);
 
-    const headerChecks: Array<[string, ReturDocument['returnTaxBase'], bigint]> = [
-      ['returnTaxBase', ret.returnTaxBase, sumTaxBase],
-      ['returnOtherTaxBase', ret.returnOtherTaxBase, sumOtherTaxBase],
-      ['returnVat', ret.returnVat, sumVat],
-      ['returnStlg', ret.returnStlg, sumStlg],
-    ];
-    for (const [k, rawVal, expected] of headerChecks) {
-      if (rawVal === undefined) continue;
-      const parsed = tryParseDecimalToCents(rawVal);
-      if (!parsed.ok) {
-        issues.push({ path: `${p}.${k}`, code: parsed.code, severity: 'error', message: parsed.message });
-      } else if (absBigInt(parsed.cents - expected) >= ONE_RUPIAH_CENTS) {
-        issues.push({
-          path: `${p}.${k}`,
-          code: 'HEADER_FOOTER_PARITY',
-          severity: 'error',
-          message: `Total header ${k} (${centsToXmlString(parsed.cents)}) tidak cocok dengan jumlah baris (${centsToXmlString(expected)}).`,
-        });
+    const checkParityTotals = (
+      checks: Array<[string, DecimalInput | undefined, bigint]>,
+      pathPrefix: string,
+      code: string,
+      label: string,
+    ) => {
+      for (const [k, rawVal, expected] of checks) {
+        if (rawVal === undefined) continue;
+        const parsed = tryParseDecimalToCents(rawVal);
+        if (!parsed.ok) {
+          issues.push({
+            path: `${pathPrefix}.${k}`,
+            code: parsed.code,
+            severity: 'error',
+            message: parsed.message,
+          });
+        } else if (absBigInt(parsed.cents - expected) >= ONE_RUPIAH_CENTS) {
+          issues.push({
+            path: `${pathPrefix}.${k}`,
+            code,
+            severity: 'error',
+            message: `Total ${label} ${k} (${centsToXmlString(parsed.cents)}) tidak cocok dengan jumlah baris (${centsToXmlString(expected)}).`,
+          });
+        }
       }
+    };
+
+    checkParityTotals(
+      [
+        ['returnTaxBase', ret.returnTaxBase, sumTaxBase],
+        ['returnOtherTaxBase', ret.returnOtherTaxBase, sumOtherTaxBase],
+        ['returnVat', ret.returnVat, sumVat],
+        ['returnStlg', ret.returnStlg, sumStlg],
+      ],
+      p,
+      'HEADER_FOOTER_PARITY',
+      'header',
+    );
+
+    if (ret.footer) {
+      checkParityTotals(
+        [
+          ['returnTaxBaseTotal', ret.footer.returnTaxBaseTotal, sumTaxBase],
+          ['returnOtherTaxBaseTotal', ret.footer.returnOtherTaxBaseTotal, sumOtherTaxBase],
+          ['returnVatTotal', ret.footer.returnVatTotal, sumVat],
+          ['returnStlgTotal', ret.footer.returnStlgTotal, sumStlg],
+        ],
+        `${p}.footer`,
+        'FOOTER_ROW_PARITY',
+        'footer',
+      );
     }
   });
 
@@ -422,6 +455,32 @@ export function parseReturXml(xml: string): ReturBatch {
       returnStlg: xmlText(r['ReturnSTLG']) || '0',
     }));
 
+    const rawFooter = details['FooterRow'];
+    const footerNode = Array.isArray(rawFooter) ? rawFooter[0] : rawFooter;
+    let footer: ReturDocument['footer'] | undefined;
+    if (footerNode && typeof footerNode === 'object') {
+      const fr = footerNode as Record<string, unknown>;
+      const readFooterField = (key: string): string | undefined => {
+        if (!(key in fr)) return undefined;
+        const txt = xmlText(fr[key]);
+        return txt === '' ? undefined : txt;
+      };
+      const extracted = {
+        returnTaxBaseTotal: readFooterField('ReturnTaxBaseTotal'),
+        returnOtherTaxBaseTotal: readFooterField('ReturnOtherTaxBaseTotal'),
+        returnVatTotal: readFooterField('ReturnVATTotal'),
+        returnStlgTotal: readFooterField('ReturnSTLGTotal'),
+      };
+      if (
+        extracted.returnTaxBaseTotal !== undefined ||
+        extracted.returnOtherTaxBaseTotal !== undefined ||
+        extracted.returnVatTotal !== undefined ||
+        extracted.returnStlgTotal !== undefined
+      ) {
+        footer = extracted;
+      }
+    }
+
     return {
       invoiceNumber: xmlText(doc['InvoiceNumber']),
       sellerTin: xmlText(doc['SellerTIN']),
@@ -430,6 +489,7 @@ export function parseReturXml(xml: string): ReturBatch {
       returnOtherTaxBase: xmlText(doc['ReturnOtherTaxBase']),
       returnVat: xmlText(doc['ReturnVAT']),
       returnStlg: xmlText(doc['ReturnSTLG']) || '0',
+      ...(footer ? { footer } : {}),
       rows,
     };
   });

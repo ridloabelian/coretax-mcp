@@ -1,6 +1,10 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult, ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import * as z from 'zod/v4';
+import { buildBpa1Xml } from '../core/bpa1.js';
+import { buildBpnrBulkXml } from '../core/bpnr.js';
 import { buildBpuBulkXml } from '../core/bupot-unifikasi.js';
 import {
   buildTaxInvoiceXml,
@@ -25,7 +29,8 @@ import {
 } from '../core/pph21.js';
 import { reconcileSptMasaPpn } from '../core/reconcile.js';
 import { buildReturXml } from '../core/retur.js';
-import { CoretaxValidationError } from '../core/types.js';
+import { CoretaxValidationError, type CoretaxDocumentType } from '../core/types.js';
+import { convertCoretaxXmlToXlsxBuffer, convertDjpXlsxToCoretaxXml } from '../core/xlsx-templates.js';
 import {
   ADDITIONAL_INFO,
   BUYER_ID_TYPES,
@@ -52,7 +57,11 @@ import {
 } from '../data/ter-rates.js';
 
 export const SERVER_NAME = 'coretax-mcp';
-export const SERVER_VERSION = '0.1.0';
+export const SERVER_VERSION = '0.2.0';
+
+export interface CreateServerOptions {
+  allowFilesystemPaths?: boolean;
+}
 
 const decimalSchema = z.union([z.number(), z.string()]);
 
@@ -118,7 +127,8 @@ function errorResult(err: unknown): CallToolResult {
   };
 }
 
-export function createCoretaxMcpServer(): McpServer {
+export function createCoretaxMcpServer(options: CreateServerOptions = {}): McpServer {
+  const allowFilesystemPaths = options.allowFilesystemPaths ?? true;
   const server = new McpServer({
     name: SERVER_NAME,
     version: SERVER_VERSION,
@@ -460,11 +470,206 @@ export function createCoretaxMcpServer(): McpServer {
   );
 
   server.registerTool(
+    'bupot_bpnr_generate_xml',
+    {
+      title: 'Generate Coretax e-Bupot PPh 26 / Non-Resident (BpnrBulk) XML',
+      description:
+        'Validate and generate Coretax BpnrBulk XML for PPh Pasal 26 payments to non-residents (foreign SaaS, royalties, interest, services) with SKD/COD treaty validation and non-IDN country checks.',
+      inputSchema: {
+        tin: z.string().describe('16-digit NPWP pemotong'),
+        slips: z
+          .array(
+            z.object({
+              taxPeriodMonth: z.number().int().min(1).max(12),
+              taxPeriodYear: z.number().int().min(2024).max(2100),
+              counterpartTin: z.string().describe('Foreign TIN / tax ID of non-resident recipient'),
+              counterpartReceiptNumber: z.string().nullable().optional().describe('Required when taxCertificate is COD (SKD receipt number)'),
+              counterpartName: z.string(),
+              counterpartCountry: z.string().describe('3-letter DJP country code (must NOT be IDN)'),
+              counterpartAddress: z.string(),
+              counterpartDob: z.string().nullable().optional().describe('YYYY-MM-DD or null'),
+              counterpartBirthCity: z.string().nullable().optional(),
+              counterpartPassport: z.string().nullable().optional(),
+              counterpartKitas: z.string().nullable().optional(),
+              taxCertificate: z.enum(['N/A', 'COD', 'DTP', 'ETC']).optional(),
+              taxObjectCode: z.string().describe('e.g. 27-104-01 or 27-103-01'),
+              grossIncome: decimalSchema,
+              deemed: decimalSchema.optional().describe('Deemed % (default 100)'),
+              rate: decimalSchema.describe('Tariff % (e.g. 20 statutory or treaty rate)'),
+              document: z.string(),
+              documentNumber: z.string(),
+              documentDate: z.string().describe('YYYY-MM-DD'),
+              govTreasurerOpt: z.enum(['N/A', 'Imprest', 'Direct']).optional(),
+              sp2dNumber: z.string().nullable().optional(),
+              withholdingDate: z.string().describe('YYYY-MM-DD'),
+              withholderIdTku: z.string().describe('22-digit NITKU pemotong'),
+            }),
+          )
+          .min(1),
+      },
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    async (args) => {
+      try {
+        return jsonResult(buildBpnrBulkXml(args));
+      } catch (e) {
+        return errorResult(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'pph21_bpa1_generate_xml',
+    {
+      title: 'Generate Coretax BPA1 Annual Permanent Employee (A1Bulk) XML',
+      description:
+        'Generate and validate Coretax A1Bulk (BPA1, replacing 1721-A1) XML for final-period / December / resigning permanent employees with full Pasal 17 reconciliation summary.',
+      inputSchema: {
+        tin: z.string().describe('16-digit NPWP pemotong'),
+        slips: z
+          .array(
+            z.object({
+              workForSecondEmployer: z.enum(['Yes', 'No']).optional(),
+              taxPeriodMonthStart: z.number().int().min(1).max(12),
+              taxPeriodMonthEnd: z.number().int().min(1).max(12),
+              taxPeriodYear: z.number().int().min(2024).max(2100),
+              counterpartOpt: z.enum(['Resident', 'Foreign']).optional(),
+              counterpartPassport: z.string().nullable().optional(),
+              counterpartTin: z.string().describe('16-digit NIK/NPWP pegawai'),
+              ptkpStatus: z.string().describe('TK/0..TK/3, K/0..K/3'),
+              statusOfWithholding: z.enum(['FullYear', 'PartialYear', 'Annualized']).optional(),
+              position: z.string(),
+              taxObjectCode: z.string().optional().describe('Default 21-100-01'),
+              numberOfMonths: z.number().int().min(0).max(12).optional(),
+              salaryPensionJhtTht: decimalSchema,
+              grossUpOpt: z.enum(['Yes', 'No']).optional(),
+              incomeTaxBenefit: decimalSchema.optional(),
+              otherBenefit: decimalSchema.optional(),
+              honorarium: decimalSchema.optional(),
+              insurancePaidByEmployer: decimalSchema.optional(),
+              natura: decimalSchema.optional(),
+              tantiemBonusThr: decimalSchema.optional(),
+              pensionContributionJhtThtFee: decimalSchema.optional(),
+              zakat: decimalSchema.optional(),
+              prevWhTaxSlip: z.string().nullable().optional(),
+              taxCertificate: z.string().optional(),
+              article21IncomeTax: decimalSchema.describe('Prior PPh 21 withheld in Jan-Nov'),
+              idTku: z.string().describe('22-digit NITKU pemotong'),
+              withholdingDate: z.string().describe('YYYY-MM-DD'),
+            }),
+          )
+          .min(1),
+      },
+      annotations: { readOnlyHint: true, idempotentHint: true },
+    },
+    async (args) => {
+      try {
+        return jsonResult(buildBpa1Xml(args));
+      } catch (e) {
+        return errorResult(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'coretax_xlsx_to_xml',
+    {
+      title: 'Convert DJP Coretax Excel (.xlsx) to Validated XML',
+      description:
+        'Convert an Excel (.xlsx) workbook in DJP template layout into validated Coretax XML without external dependencies. Accepts base64 everywhere; local filePath is enabled in stdio/CLI mode (or HTTP with CORETAX_HTTP_ALLOW_FS=1).',
+      inputSchema: {
+        filePath: z.string().optional().describe('Path to local .xlsx file (stdio/CLI mode)'),
+        base64: z.string().optional().describe('Base64-encoded .xlsx workbook bytes'),
+        documentType: z
+          .enum([
+            'auto',
+            'TaxInvoiceBulk',
+            'InputTaxInvoiceReturn',
+            'BpuBulk',
+            'BpnrBulk',
+            'MmPayrollBulk',
+            'Bp21Bulk',
+            'A1Bulk',
+          ])
+          .optional(),
+        tin: z.string().optional().describe('Optional 16-digit NPWP override if missing in row 1'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        let buf: Buffer;
+        if (args.base64) {
+          buf = Buffer.from(args.base64, 'base64');
+        } else if (args.filePath) {
+          if (!allowFilesystemPaths) {
+            throw new Error(
+              'Filesystem filePath is disabled in remote HTTP mode; provide base64-encoded .xlsx instead.',
+            );
+          }
+          buf = await fs.readFile(path.resolve(args.filePath));
+        } else {
+          throw new Error('Provide either base64 or filePath.');
+        }
+        return jsonResult(
+          await convertDjpXlsxToCoretaxXml(buf, {
+            documentType: args.documentType as 'auto' | CoretaxDocumentType | undefined,
+            tin: args.tin,
+          }),
+        );
+      } catch (e) {
+        return errorResult(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'coretax_xml_to_xlsx',
+    {
+      title: 'Export Coretax XML to DJP-Aligned Excel (.xlsx)',
+      description:
+        'Convert any validated Coretax XML (all 7 root schemas) into a multi-sheet .xlsx workbook preserving leading zeros on TIN/NITKU/InvoiceNumber. Returns base64 and optionally writes to outputPath in stdio/CLI mode.',
+      inputSchema: {
+        xml: z.string().describe('Coretax XML string'),
+        outputPath: z.string().optional().describe('Optional local output .xlsx path (stdio/CLI mode)'),
+        includeBase64: z.boolean().optional().describe('Include base64 bytes in output (default true when outputPath omitted)'),
+      },
+      annotations: { readOnlyHint: false, idempotentHint: true },
+    },
+    async (args) => {
+      try {
+        const res = await convertCoretaxXmlToXlsxBuffer(args.xml);
+        let writtenPath: string | undefined;
+        if (args.outputPath) {
+          if (!allowFilesystemPaths) {
+            throw new Error(
+              'Filesystem outputPath is disabled in remote HTTP mode; omit outputPath and read base64 instead.',
+            );
+          }
+          writtenPath = path.resolve(args.outputPath);
+          await fs.writeFile(writtenPath, res.buffer);
+        }
+        const includeBase64 = args.includeBase64 ?? !args.outputPath;
+        return jsonResult({
+          documentType: res.documentType,
+          sheetNames: res.sheetNames,
+          rowCount: res.rowCount,
+          byteLength: res.buffer.byteLength,
+          ...(writtenPath ? { outputPath: writtenPath } : {}),
+          ...(includeBase64 ? { base64: res.buffer.toString('base64') } : {}),
+        });
+      } catch (e) {
+        return errorResult(e);
+      }
+    },
+  );
+
+  server.registerTool(
     'coretax_parse_and_audit_xml',
     {
       title: 'Parse and Audit Coretax XML',
       description:
-        'Safely parse any Coretax XML (TaxInvoiceBulk, InputTaxInvoiceReturn, BpuBulk, MmPayrollBulk, Bp21Bulk), reject XXE/DOCTYPE payloads, preserve leading zeros, and run full domain preflight validation.',
+        'Safely parse any Coretax XML (TaxInvoiceBulk, InputTaxInvoiceReturn, BpuBulk, BpnrBulk, MmPayrollBulk, Bp21Bulk, A1Bulk), reject XXE/DOCTYPE payloads, preserve leading zeros, and run full domain preflight validation.',
       inputSchema: {
         xml: z.string().describe('Raw XML content'),
       },
@@ -505,6 +710,7 @@ export function createCoretaxMcpServer(): McpServer {
           .array(
             z.object({
               reference: z.string().optional(),
+              trxCode: z.string().optional(),
               taxBase: decimalSchema,
               vat: decimalSchema,
               creditable: z.boolean().optional(),

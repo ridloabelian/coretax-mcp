@@ -151,4 +151,92 @@ describe('PPh 21 Calculators & Coretax XML (PP 58/2023 + PMK 168/2023)', () => {
     const parsed = parseBp21Xml(out.xml);
     expect(validateBp21Batch(parsed).valid).toBe(true);
   });
+
+  it('computes exact closed-form TER gross-up across cliff boundaries (5.4M, 10M, 24.15M)', () => {
+    const targets = [5_400_000, 5_400_001, 5_635_876, 10_000_000, 24_150_000];
+    for (const target of targets) {
+      const gu = calculatePph21TerMonthly({
+        grossMonthly: target,
+        ptkpStatus: 'TK/0',
+        grossUp: true,
+      });
+      expect(gu.grossUpApplied).toBe(true);
+      expect(gu.takeHomePay).toBeGreaterThanOrEqual(target);
+      expect(gu.rateBps).toBe(lookupTerRateBps(gu.terCategory, gu.totalGross));
+      const direct = calculatePph21TerMonthly({
+        grossMonthly: gu.totalGross,
+        ptkpStatus: 'TK/0',
+      });
+      expect(direct.pph21).toBe(gu.pph21);
+      expect(direct.takeHomePay).toBe(gu.takeHomePay);
+      if (gu.totalGross > 0) {
+        const below = calculatePph21TerMonthly({
+          grossMonthly: gu.totalGross - 1,
+          ptkpStatus: 'TK/0',
+        });
+        expect(below.takeHomePay).toBeLessThan(target);
+      }
+    }
+
+    const at54 = calculatePph21TerMonthly({ grossMonthly: 5_400_000, ptkpStatus: 'TK/0', grossUp: true });
+    expect(at54.totalGross).toBe(5_400_000);
+    expect(at54.pph21).toBe(0);
+
+    const above54 = calculatePph21TerMonthly({ grossMonthly: 5_400_001, ptkpStatus: 'TK/0', grossUp: true });
+    expect(above54.totalGross).toBe(5_413_534);
+    expect(above54.takeHomePay).toBe(5_400_001);
+
+    const at10m = calculatePph21TerMonthly({ grossMonthly: 10_000_000, ptkpStatus: 'TK/0', grossUp: true });
+    expect(at10m.totalGross).toBe(10_230_179);
+    expect(at10m.takeHomePay).toBe(10_000_000);
+  });
+
+  it('enforces validateBp21 period check, unknown KOP warning, and whole-rupiah tax floor per slip', () => {
+    const badRes = validateBp21Batch({
+      tin: '0011223344556677',
+      slips: [
+        {
+          taxPeriodMonth: 6,
+          taxPeriodYear: 2026,
+          counterpartTin: '3273010101900002',
+          recipientIdTku: '3273010101900002000000',
+          ptkpStatus: 'TK/0',
+          taxObjectCode: '21-999-99',
+          gross: 10_000_000,
+          deemed: 50,
+          rate: 5,
+          document: 'PaymentProof',
+          documentNumber: 'PAY/2026/010',
+          documentDate: '2026-05-20',
+          withholderIdTku: '0011223344556677000000',
+          withholdingDate: '2026-05-31',
+        },
+      ],
+    });
+    expect(badRes.valid).toBe(false);
+    expect(badRes.errors.some((e) => e.code === 'WITHHOLDING_BEFORE_PERIOD')).toBe(true);
+    expect(badRes.warnings.some((w) => w.code === 'UNKNOWN_TAX_OBJECT_CODE')).toBe(true);
+
+    // Each slip: gross 10012 -> deemed 50% = 5006 -> 5% = 250.30 -> floored to 250 IDR per slip
+    const floorOut = buildBp21Xml({
+      tin: '0011223344556677',
+      slips: Array.from({ length: 4 }, (_, i) => ({
+        taxPeriodMonth: 6,
+        taxPeriodYear: 2026,
+        counterpartTin: '3273010101900002',
+        recipientIdTku: '3273010101900002000000',
+        ptkpStatus: 'TK/0',
+        taxObjectCode: '21-100-07',
+        gross: 10012,
+        deemed: 50,
+        rate: 5,
+        document: 'PaymentProof',
+        documentNumber: `PAY/2026/10${i}`,
+        documentDate: '2026-06-10',
+        withholderIdTku: '0011223344556677000000',
+        withholdingDate: '2026-06-15',
+      })),
+    });
+    expect(floorOut.totalPph21).toBe('1000');
+  });
 });

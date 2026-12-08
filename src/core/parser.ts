@@ -1,10 +1,14 @@
+import { parseBpa1Xml, validateBpa1Batch } from './bpa1.js';
+import { parseBpnrBulkXml, validateBpnrBatch } from './bpnr.js';
 import { parseBpuBulkXml, validateBpuBatch } from './bupot-unifikasi.js';
 import { parseTaxInvoiceXml, validateTaxInvoiceBatch } from './faktur.js';
 import { parseBp21Xml, parseBpmpXml, validateBp21Batch, validateBpmpBatch } from './pph21.js';
 import { parseReturXml, validateReturBatch } from './retur.js';
 import type {
   Bp21Batch,
+  Bpa1Batch,
   BpmpBatch,
+  BpnrBatch,
   BpuBatch,
   CoretaxDocumentType,
   ReturBatch,
@@ -17,8 +21,10 @@ export type ParsedAuditData =
   | { documentType: 'TaxInvoiceBulk'; data: TaxInvoiceBatch }
   | { documentType: 'InputTaxInvoiceReturn'; data: ReturBatch }
   | { documentType: 'BpuBulk'; data: BpuBatch }
+  | { documentType: 'BpnrBulk'; data: BpnrBatch }
   | { documentType: 'MmPayrollBulk'; data: BpmpBatch }
-  | { documentType: 'Bp21Bulk'; data: Bp21Batch };
+  | { documentType: 'Bp21Bulk'; data: Bp21Batch }
+  | { documentType: 'A1Bulk'; data: Bpa1Batch };
 
 export type ParsedAuditResult = ParsedAuditData & {
   valid: boolean;
@@ -33,8 +39,10 @@ export function detectCoretaxDocumentType(xml: string): CoretaxDocumentType {
     'TaxInvoiceBulk',
     'InputTaxInvoiceReturn',
     'BpuBulk',
+    'BpnrBulk',
     'MmPayrollBulk',
     'Bp21Bulk',
+    'A1Bulk',
   ];
   for (const c of candidates) {
     if (c in parsed) {
@@ -102,9 +110,42 @@ export function parseAndAuditCoretaxXml(xml: string): ParsedAuditResult {
     };
   }
 
+  if (documentType === 'BpnrBulk') {
+    const data = parseBpnrBulkXml(xml);
+    const val = validateBpnrBatch(data);
+    return {
+      documentType,
+      valid: val.valid,
+      errors: val.errors,
+      warnings: val.warnings,
+      summary: {
+        tin: data.tin,
+        slipCount: data.slips.length,
+        countries: [...new Set(data.slips.map((s) => s.counterpartCountry))],
+      },
+      data,
+    };
+  }
+
   if (documentType === 'MmPayrollBulk') {
     const data = parseBpmpXml(xml);
     const val = validateBpmpBatch(data);
+    return {
+      documentType,
+      valid: val.valid,
+      errors: val.errors,
+      warnings: val.warnings,
+      summary: {
+        tin: data.tin,
+        slipCount: data.slips.length,
+      },
+      data,
+    };
+  }
+
+  if (documentType === 'A1Bulk') {
+    const data = parseBpa1Xml(xml);
+    const val = validateBpa1Batch(data);
     return {
       documentType,
       valid: val.valid,

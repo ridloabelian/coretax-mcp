@@ -1,0 +1,36 @@
+{
+  "sellerTin": "0123456789012345",
+  "invoices": [
+    {
+      "date": "2026-04-15",
+      "type": "Normal",
+      "transactionCode": "04",
+      "reference": "INV/2026/04/001",
+      "sellerIdTku": "0123456789012345000000",
+      "buyerTin": "0987654321098765",
+      "buyerIdType": "TIN",
+      "buyerCountry": "IDN",
+      "buyerName": "PT Nusantara Digital Solusi",
+      "buyerAddress": "Jl. Jenderal Sudirman Kav. 10 - Jakarta Pusat",
+      "buyerEmail": "finance@nusantaradigital.example",
+      "buyerIdTku": "0987654321098765000000",
+      "items": [
+        {
+          "kind": "B",
+          "code": "000000",
+          "name": "Jasa Implementasi & Konfigurasi ERP",
+          "unit": "UM.0030",
+          "price": 12000000,
+          "quantity": 1,
+          "totalDiscount": 0,
+          "taxBase": 12000000,
+          "otherTaxBase": 11000000,
+          "vatRate": 12,
+          "vat": 1320000,
+          "stlgRate": 0,
+          "stlg": 0
+        }
+      ]
+    }
+  ]
+}

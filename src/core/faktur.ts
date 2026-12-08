@@ -650,16 +650,21 @@ export function buildTaxInvoiceXml(batch: TaxInvoiceBatch): string {
   return lines.join('\n');
 }
 
-function detectDelimiter(headerLine: string): string {
-  const semiCount = (headerLine.match(/;/g) ?? []).length;
-  const commaCount = (headerLine.match(/,/g) ?? []).length;
-  return semiCount > commaCount ? ';' : ',';
+function detectDelimiter(text: string): string {
+  for (const line of text.split(/\r?\n/)) {
+    if (line.trim() === '') continue;
+    const semiCount = (line.match(/;/g) ?? []).length;
+    const commaCount = (line.match(/,/g) ?? []).length;
+    if (semiCount > 0 || commaCount > 0) {
+      return semiCount > commaCount ? ';' : ',';
+    }
+  }
+  return ',';
 }
 
 function parseCsvRows(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, '');
-  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
-  const delimiter = detectDelimiter(firstLine);
+  const delimiter = detectDelimiter(clean);
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -738,22 +743,55 @@ export function parseFakturCsvToBatch(
   }
 
   let detectedSellerTin = sellerTin?.trim() ?? '';
-  let fakturHeaderIdx = 0;
-  const firstRowJoined = fakturRows[0]!.join(' ').toLowerCase();
-  if (firstRowJoined.includes('npwp penjual') && fakturRows[0]!.length <= 4) {
-    const candidate = (fakturRows[0]![1] ?? '').replace(/['"\s]/g, '');
+  let fakturScanStart = 0;
+  const firstRowNonEmpty = fakturRows[0]!.filter((c) => c.trim() !== '');
+  const firstRowJoined = firstRowNonEmpty.join(' ').toLowerCase();
+  if (firstRowJoined.includes('npwp penjual') && firstRowNonEmpty.length <= 4) {
+    const rawCandidate = firstRowNonEmpty.slice(1).find((c) => c.trim() !== ':') ?? '';
+    const candidate = rawCandidate.replace(/['"\s]/g, '');
     if (!detectedSellerTin && candidate) {
       detectedSellerTin = candidate;
     }
-    fakturHeaderIdx = 1;
+    fakturScanStart = 1;
   }
 
   if (!detectedSellerTin) {
     throw new Error('NPWP Penjual tidak ditemukan di CSV Faktur dan parameter sellerTin tidak diberikan.');
   }
 
+  let fakturHeaderIdx = -1;
+  for (let i = fakturScanStart; i < fakturRows.length; i += 1) {
+    const normalized = fakturRows[i]!.map(normalizeHeaderKey);
+    if (normalized.every((c) => c === '')) continue;
+    if (normalized.includes('tanggalfaktur') || normalized.includes('taxinvoicedate')) {
+      fakturHeaderIdx = i;
+      break;
+    }
+  }
+  if (fakturHeaderIdx === -1) {
+    throw new Error('Header kolom CSV Faktur (Tanggal Faktur / TaxInvoiceDate) tidak ditemukan.');
+  }
+
+  let detailHeaderIdx = -1;
+  for (let i = 0; i < detailRows.length; i += 1) {
+    const normalized = detailRows[i]!.map(normalizeHeaderKey);
+    if (normalized.every((c) => c === '')) continue;
+    if (
+      normalized.includes('namabarangjasa') ||
+      normalized.includes('hargasatuan') ||
+      normalized.includes('barangjasa') ||
+      (normalized.includes('price') && normalized.includes('taxbase'))
+    ) {
+      detailHeaderIdx = i;
+      break;
+    }
+  }
+  if (detailHeaderIdx === -1) {
+    throw new Error('Header kolom CSV DetailFaktur (Nama Barang/Jasa / Harga Satuan / Barang/Jasa) tidak ditemukan.');
+  }
+
   const fHeaders = fakturRows[fakturHeaderIdx]!.map(normalizeHeaderKey);
-  const dHeaders = detailRows[0]!.map(normalizeHeaderKey);
+  const dHeaders = detailRows[detailHeaderIdx]!.map(normalizeHeaderKey);
 
   const getCell = (row: string[], headers: string[], ...aliases: string[]): string => {
     for (const alias of aliases) {
@@ -766,11 +804,20 @@ export function parseFakturCsvToBatch(
     return '';
   };
 
+  const isEndOrEmptyRow = (row: string[], rowKey: string): boolean => {
+    const firstNonEmpty = row.find((c) => c.trim() !== '')?.trim() ?? '';
+    if (!firstNonEmpty) return true;
+    return firstNonEmpty.toUpperCase() === 'END' || rowKey.trim().toUpperCase() === 'END';
+  };
+
+  let detailDataCount = 0;
   const itemsByFakturRow = new Map<string, TaxInvoiceItem[]>();
-  for (let i = 1; i < detailRows.length; i += 1) {
+  for (let i = detailHeaderIdx + 1; i < detailRows.length; i += 1) {
     const r = detailRows[i]!;
-    const key = getCell(r, dHeaders, 'Baris', 'Row', 'NoFaktur', 'InvoiceRow') || String(i);
-    if (key.toUpperCase() === 'END') continue;
+    const rawKey = getCell(r, dHeaders, 'Baris', 'Row', 'NoFaktur', 'InvoiceRow');
+    if (isEndOrEmptyRow(r, rawKey)) continue;
+    detailDataCount += 1;
+    const key = rawKey || String(detailDataCount);
     const item: TaxInvoiceItem = {
       kind: (getCell(r, dHeaders, 'Barang/Jasa', 'Opt', 'Kind') || 'A') as 'A' | 'B',
       code: getCell(r, dHeaders, 'Kode Barang Jasa', 'Code') || '000000',
@@ -794,8 +841,9 @@ export function parseFakturCsvToBatch(
   const invoices: TaxInvoice[] = [];
   for (let i = fakturHeaderIdx + 1; i < fakturRows.length; i += 1) {
     const r = fakturRows[i]!;
-    const rowKey = getCell(r, fHeaders, 'Baris', 'Row', 'NoFaktur', 'InvoiceRow') || String(invoices.length + 1);
-    if (rowKey.toUpperCase() === 'END') continue;
+    const rawRowKey = getCell(r, fHeaders, 'Baris', 'Row', 'NoFaktur', 'InvoiceRow');
+    if (isEndOrEmptyRow(r, rawRowKey)) continue;
+    const rowKey = rawRowKey || String(invoices.length + 1);
     const rawDate = getCell(r, fHeaders, 'Tanggal Faktur', 'TaxInvoiceDate', 'Date');
     const items = itemsByFakturRow.get(rowKey) ?? [];
     invoices.push({
