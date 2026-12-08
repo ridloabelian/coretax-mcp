@@ -1,0 +1,68 @@
+{
+  "name": "coretax-mcp",
+  "version": "0.1.0",
+  "description": "Offline deterministic MCP server, CLI, and TypeScript library for Indonesian General PKP Coretax DJP workflows",
+  "type": "module",
+  "license": "MIT",
+  "author": "Ridlo Abelian",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ridloabelian/coretax-mcp.git"
+  },
+  "homepage": "https://github.com/ridloabelian/coretax-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/ridloabelian/coretax-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "coretax",
+    "djp",
+    "pajak",
+    "efaktur",
+    "ebupot",
+    "pph21",
+    "indonesia",
+    "pkp"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "coretax-mcp": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "prepare": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test && npm run build",
+    "start": "node dist/cli.js",
+    "start:http": "node dist/cli.js --http"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "fast-xml-parser": "^5.12.1",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.2",
+    "tsup": "^8.5.1",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}
