@@ -4,6 +4,7 @@
 [![Release](https://github.com/ridloabelian/coretax-mcp/actions/workflows/release.yml/badge.svg)](https://github.com/ridloabelian/coretax-mcp/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/Node.js-%3E%3D20-339933.svg)](https://nodejs.org/)
+[![ridloabelian/coretax-mcp MCP server](https://glama.ai/mcp/servers/ridloabelian/coretax-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ridloabelian/coretax-mcp)
 
 **Offline deterministic MCP server, CLI, and TypeScript library for Indonesian General PKP Coretax DJP workflows.**
 
@@ -292,6 +293,15 @@ node dist/cli.js --help
 ## English Summary
 
 `coretax-mcp` (`v0.2.0`) is an open-source (MIT), strictly offline, deterministic MCP server (16 tools, 3 resources), CLI, and TypeScript library built for Indonesian VAT-registered businesses (**PKP**) using DJP's **Coretax** system. It handles exact integer/BigInt VAT (PMK 131/2024) and PPh 21 TER / Pasal 17 (PP 58/2023, PMK 168/2023) math, generates and preflight-audits 7 DJP bulk XML schemas (`TaxInvoiceBulk`, `InputTaxInvoiceReturn`, `BpuBulk`, `BpnrBulk`, `MmPayrollBulk`, `Bp21Bulk`, `A1Bulk`), converts `.xlsx` / `.csv` templates bidirectionally with XXE and leading-zero guards, and reconciles monthly VAT returns without ever touching taxpayer credentials or connecting to DJP portals.
+
+---
+
+## Glama MCP Server Listing
+
+`coretax-mcp` is listed on the [Glama MCP Server Directory](https://glama.ai/mcp/servers/ridloabelian/coretax-mcp), where you can:
+
+- Browse the server's 16 tools, 3 resources, and check its quality score before installing.
+- Test the server online using [MCP Inspector](https://glama.ai/mcp/inspector).
 
 ---
 
