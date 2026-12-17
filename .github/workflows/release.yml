@@ -24,7 +24,7 @@ jobs:
       - run: npm run check
       - run: npm pack
       - name: Upload GitHub Release Artifact
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: coretax-mcp-*.tgz
       - name: Publish to npm
